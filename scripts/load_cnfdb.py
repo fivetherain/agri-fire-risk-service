@@ -57,7 +57,7 @@ def required_text(
 ) -> str:
     if pd.isna(value):
         raise ValueError(
-            f"{field_name} is requied"
+            f"{field_name} is required"
         )
 
     text = str(value).strip()
@@ -316,7 +316,7 @@ def load_frame(
 
         if business_key in seen_keys:
             raise ValueError(
-                "Input contains duplicatye business key:"
+                "Input contains duplicate business key: "
                 f"{business_key}"
             )
 
@@ -416,38 +416,33 @@ def load_frame(
 def main() -> None:
     args = parse_args()
 
-    if args.report is not None:
-        args.report.parent.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
-
-         args.report.write_text(
-            json.dumps(
-                report,
-                indent=2,
-                ensure_ascii=False,
-            ),
-            encoding="utf-8",
-        )
     frame = read_input(args.input)
 
     with SessionLocal() as db:
         report = load_frame(
             db=db,
             frame=frame,
-            replace_source=(
-                args.replace_source
-            ),
+            replace_source=args.replace_source,
         )
 
-    print(
-        json.dumps(
-            report,
-            indent=2,
-            ensure_ascii=False,
-        )
+    output = json.dumps(
+        report,
+        indent=2,
+        ensure_ascii=False,
     )
 
+    print(output)
+
+    if args.report is not None:
+        args.report.parent.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+
+        args.report.write_text(
+            output,
+            encoding="utf-8",
+        )
+    
 if __name__ == "__main__":
     main()

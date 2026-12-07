@@ -30,22 +30,28 @@ def parse_args():
         "--input",
         type=Path,
         default=Path(
-            data/processed/cnfdb_clean.pgkg
+            "data/processed/cnfdb_clean.gpkg"
         ),
+        help="Path to the cleaned CNFDB GeoPackage."
     )
 
     parser.add_argument(
-        "--replace_source",
+        "--replace-source",
         action="store_true",
+        help=(
+            "Delete existing rows for the input"
+            "source before loading."
+        )
     )
 
-     parser.add_argument(
+    parser.add_argument(
         "--report",
         type=Path,
         default=Path(
             "docs/performance/"
             "day18_copy_report.json"
         ),
+        help="Path for the JSON COPY benchmark report."
     )
 
     return parser.parse_args()
@@ -60,13 +66,13 @@ def prepare_copy_rows(
     rows = []
     seen_keys = set()
     rejected = 0
-    rejection_reasons = dict[str, int] = {}
+    rejection_reasons: dict[str, int] = {}
 
     geometry_column = frame.geometry.name
 
     for _, row in frame.iterrows():
         try:
-            values = prepared_values(
+            values = prepare_values(
                 row,
                 geometry_column,
             )
@@ -123,7 +129,7 @@ def create_staging_table(
         text(
             """
             CREATE TEMP TABLE
-                staging_fire_perimeter (
+                staging_fire_perimeters (
                     source TEXT NOT NULL,
                     event_id TEXT NOT NULL,
                     name TEXT,
@@ -151,7 +157,7 @@ def copy_to_staging(
         lineterminator="\n",
     )
 
-    write.writerows(rows)
+    writer.writerows(rows)
     buffer.seek(0)
 
     driver_connection = (
@@ -223,25 +229,24 @@ def classify_staging(
                     WHERE target.id IS NOT NULL
                     AND NOT (
                         target.name
-                        IS DISTINCT FROM
-                        staging.name
-                    OR target.year
-                        IS DISTINCT FROM
-                        staging.year
-                    OR target.area_ha
-                        IS DISTINCT FROM
-                        staging.area_ha
-                    OR NOT ST_Equals(
-                        target.geom.
-                        staging.geom
-                    )
+                            IS DISTINCT FROM
+                            staging.name
+                        OR target.year
+                            IS DISTINCT FROM
+                            staging.year
+                        OR target.area_ha
+                            IS DISTINCT FROM
+                            staging.area_ha
+                        OR NOT ST_Equals(
+                            target.geom,
+                            staging.geom
+                        )
                 )
             ) AS skipped
         FROM typed_staging AS staging
         LEFT JOIN fire_perimeters AS target
             ON target.source = staging.source
-            AND target.event_id =
-                staging.event_id
+            AND target.event_id = staging.event_id
         """
     )
 
@@ -272,7 +277,7 @@ def merge_staging(
             area_ha,
             ST_GeomFromEWKT(geom_ewkt)
         FROM staging_fire_perimeters
-        WHERE TRUE
+
         ON CONFLICT ON CONSTRAINT
             uq_fire_perimeters_source_event_id
         DO UPDATE SET
@@ -285,10 +290,10 @@ def merge_staging(
             target.name
                 IS DISTINCT FROM
                 EXCLUDED.name
-            target.year
+            OR target.year
                 IS DISTINCT FROM
                 EXCLUDED.year
-            target.area_ha
+            OR target.area_ha
                 IS DISTINCT FROM
                 EXCLUDED.area_ha
             OR NOT ST_Equals(
@@ -306,7 +311,7 @@ def merge_staging(
 
 def load_with_copy(
     db: Session,
-    frame: gpd.GeomDataFrame,
+    frame: gpd.GeoDataFrame,
     replace_source: bool,
 ) -> dict[str, Any]:
     started_at = time.perf_counter()
@@ -344,7 +349,7 @@ def load_with_copy(
     deleted = 0
     copied = 0
     merged = 0
-    copy_seconds 0.0
+    copy_seconds = 0.0
     merge_seconds = 0.0
 
     try:
@@ -363,7 +368,7 @@ def load_with_copy(
         if replace_source:
             source_name = next(iter(sources))
 
-            delete_result = dbn.execute(
+            delete_result = db.execute(
                 delete(FirePerimeter).where(
                     FirePerimeter.source
                     == source_name
@@ -371,7 +376,7 @@ def load_with_copy(
             )
 
             deleted = max(
-                elete_result.rowcount or 0,
+                delete_result.rowcount or 0,
                 0,
             )
 
@@ -403,7 +408,7 @@ def load_with_copy(
 
         merged = merge_staging(db)
 
-         if merged != inserted + updated:
+        if merged != inserted + updated:
             raise RuntimeError(
                 "Merged row count does not match "
                 "inserted plus updated"
@@ -411,10 +416,7 @@ def load_with_copy(
 
         db.commit()
 
-        merge_seconds = (
-            time.perf_counter()
-            - merge_started_at
-        )
+        merge_seconds = time.perf_counter() - merge_started_at
 
     except Exception:
         db.rollback()
