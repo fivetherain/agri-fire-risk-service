@@ -51,17 +51,26 @@ def generate_land_plots(
     region: RegionName,
     reset: bool = False,
     batch_size: int = 500,
+    seed: int = 42,
 ) -> None:
+    if n<= 0:
+        raise ValueError("n must be greater than 0")
+    if batch_size <= 0:
+        raise ValueError("batch_size must be greater than 0")
+    
     # generate n pieces of algricultural testing data,then import to PostGIS
     config = REGION_CONFIG[region]
     prefix = config["prefix"]
+    rng = random.Random(seed)
 
     db = SessionLocal()
 
     try:
         if reset:
             print(f"Deleting old test data with prefix: {prefix}_")
-            db.query(LandPlot).filter(LandPlot.plot_id.like(f"{prefix}_%")).delete(
+            db.query(LandPlot).filter(
+                LandPlot.plot_id.startswith(f"{prefix}_%", autoescape=True)
+            ).delete(
                 synchronize_session=False
             )
             db.commit()
@@ -69,15 +78,15 @@ def generate_land_plots(
         print(f"Start generating {n} land plots for region :{region}")
 
         for i in range(1, n + 1):
-            lon = random.uniform(config["min_lon"], config["max_lon"])
-            lat = random.uniform(config["min_lat"], config["max_lat"])
+            lon = rng.uniform(config["min_lon"], config["max_lon"])
+            lat = rng.uniform(config["min_lat"], config["max_lat"])
 
             polygon = create_square_polygon(lon, lat, size=0.003)
 
             obj = LandPlot(
                 plot_id=f"{prefix}_{i:06d}",
-                crop_type=random.choice(config["crop_types"]),
-                area_ha=round(random.uniform(5.0, 120.0), 2),
+                crop_type=rng.choice(config["crop_types"]),
+                area_ha=round(rng.uniform(5.0, 120.0), 2),
                 geom=WKTElement(polygon.wkt, srid=4326),
             )
 
@@ -124,12 +133,23 @@ def main() -> None:
         help="Delete old generated test data for the selected region before inserting.",
     )
 
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help=(
+            "Random seed for reproducible "
+            "synthetic data generation."
+        ),
+    )
+
     args = parser.parse_args()
 
     generate_land_plots(
         n=args.n,
         region=args.region,
         reset=args.reset,
+        seed=args.seed,
     )
 
 

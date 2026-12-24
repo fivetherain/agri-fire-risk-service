@@ -214,7 +214,7 @@ def classify_staging(
                             IS DISTINCT FROM
                             staging.name
                         OR target.year
-                            IS DICTINCT FROM
+                            IS DISTINCT FROM
                             staging.year
                         OR target.area_ha
                             IS DISTINCT FROM
@@ -279,6 +279,7 @@ def merge_staging(
         FROM staging_fire_perimeters
 
         ON CONFLICT ON CONSTRAINT
+        WHERE TRUE
             uq_fire_perimeters_source_event_id
         DO UPDATE SET
             name = EXCLUDED.name,

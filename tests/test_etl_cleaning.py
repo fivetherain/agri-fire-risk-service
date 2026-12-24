@@ -11,11 +11,11 @@ def make_raw_frame(
 ) -> gpd.GeoDataFrame:
     polygon = Polygon(
         [
-            (0, 0),
-            (1000, 0),
-            (1000, 1000),
-            (0, 1000),
-            (0, 0),
+            (-106.0, 52.0),
+            (-105.99, 52.0),
+            (-105.99, 52.01),
+            (-106.0, 52.01),
+            (-106.0, 52.0),
         ]
     )
 
@@ -58,6 +58,13 @@ def test_clean_cnfdb_normalizes_crs_to_4326():
 
     assert report["source_crs"] == "EPSG:3857"
     assert report["target_crs"] == "EPSG:4326"
+    assert len(cleaned) == 1
+    min_x, min_y, max_x, max_y = cleaned.total_bounds
+
+    assert min_x == pytest.approx(-106.0, abs=1e-6,)
+    assert min_y == pytest.approx(52.0, abs=1e-6,)
+    assert max_x == pytest.approx(-105.99, abs=1e-6,)
+    assert max_y == pytest.approx(52.01, abs=1e-6,)
 
 def test_clean_cnfdb_repairs_invalid_geometry():
     invalid_polygon = Polygon(

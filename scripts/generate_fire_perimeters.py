@@ -49,11 +49,22 @@ def generate_fire_perimeters(
     region: RegionName,
     reset: bool = False,
     batch_size: int = 100,
+    seed: int = 43,
 ) -> None:
     # Generate synthetic wildfire perimeter polygons and insert them into PostGIS.
 
     # These polygons are intentionally larger than land plot polygons so that
     # each fire perimeter can intersect multiple land plots.
+    if n <= 0:
+        raise ValueError(
+            "n must be greater than zero"
+        )
+
+    if batch_size <= 0:
+        raise ValueError(
+            "batch_size must be greater than zero"
+        )
+
 
     config = REGION_CONFIG[region]
     prefix = config["prefix"]
@@ -69,20 +80,38 @@ def generate_fire_perimeters(
             )
             db.commit()
 
-            print(f"Start generating {n} fire perimeters for region: {region}")
+        print(f"Start generating {n} fire perimeters for region: {region}")
 
         for i in range(1,n + 1):
             lon = random.uniform(config["min_lon"], config["max_lon"])
             lat = random.uniform(config["min_lat"], config["max_lat"])
-
-            polygon = create_square_polygon(lon, lat,size=0.08)
-
-            obj = FirePerimeter(
-                source=source,
-                event_id=f"{prefix}_FIRE_{i:04d}",
-                name=f"Synthetic wildfire perimeter {i}",
-                geom=WKTElement(polygon.wkt, srid=4326),
+            size = rng.uniform(
+                0.01,
+                0.08,
             )
+
+
+            polygon = create_square_polygon(lon, lat,size=size)
+
+             obj = FirePerimeter(
+                source=source,
+                event_id=(
+                    f"{prefix}_FIRE_{i:06d}"
+                ),
+                name=(
+                    f"Synthetic wildfire "
+                    f"perimeter {i}"
+                ),
+                year=rng.randint(
+                    1980,
+                    2025,
+                ),
+                geom=WKTElement(
+                    polygon.wkt,
+                    srid=4326,
+                ),
+            )
+    
 
             db.add(obj)
 
@@ -105,6 +134,16 @@ def generate_fire_perimeters(
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Generate synthetic wildfire perimeter data."
+    )
+
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=43,
+        help=(
+            "Random seed for reproducible "
+            "wildfire geometry generation."
+        ),
     )
 
     parser.add_argument(
@@ -133,6 +172,7 @@ def main() -> None:
         n=args.n,
         region=args.region,
         reset=args.reset,
+        seed=args.seed,
     )
 
 

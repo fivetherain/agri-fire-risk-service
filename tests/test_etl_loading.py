@@ -63,6 +63,7 @@ def clear_source(
     db,
     source: str,
 ) -> None:
+    db.rollback()
     (
         db.query(FirePerimeter)
         .filter(FirePerimeter.source == source)
@@ -102,7 +103,7 @@ def test_copy_loader_reports_successful_load_count(
             .count()
         )
 
-        assert report["row_read"] == 2
+        assert report["rows_read"] == 2
         assert report["copied_to_staging"] == 2
         assert report["inserted"] == 2
         assert report["updated"] == 0
@@ -159,7 +160,7 @@ def test_copy_loader_is_idempotent(
         )
 
         assert first_report["inserted"] == 2
-        assert second_report["inserted"] == 2
+        assert second_report["inserted"] == 0
         assert second_report["updated"] == 0
         assert second_report["skipped"] == 2
         assert second_report["merged"] == 0
@@ -296,7 +297,7 @@ def test_read_input_rejects_missing_required_field(
     )
 
     path = (
-        tmp_path,
+        tmp_path
         / "missing_area.gpkg"
     )
 
@@ -317,37 +318,11 @@ def test_read_input_rejects_missing_required_field(
 def test_read_input_rejects_non_4326_crs(
     tmp_path,
 ):
-    polygon = Polygon(
-        [
-            (0, 0),
-            (1000, 0),
-            (1000, 1000),
-            (0, 1000),
-            (0, 0),
-        ]
+
+    frame = make_clean_frame(
+        source="TEST_DAY19",
     )
 
-    frame = gpd.GeoDataFrame(
-        {
-            "source": [
-                "TEST_DAY19"
-            ],
-            "event_id": [
-                "FIRE_001"
-            ],
-            "name": [
-                "Wrong CRS Fire"
-            ],
-            "year": [
-                2020
-            ],
-            "area_ha": [
-                100.0
-            ],
-        },
-        geometry=[polygon],
-        crs="EPSG:3857",
-    )
 
     path = (
         tmp_path
@@ -362,7 +337,7 @@ def test_read_input_rejects_non_4326_crs(
         index=False,
     )
 
-     with pytest.raises(
+    with pytest.raises(
         ValueError,
         match=(
             "Input dataset must use "
@@ -383,71 +358,72 @@ def test_copy_loader_rolls_back_on_merge_failure(
         db,
         source_name,
     )
+    try:
 
-    existing = FirePerimeter(
-        source=source_name,
-        event_id="OLD_FIRE",
-        name="Exisintg Fire",
-        year=2019,
-        area_ha=5.0,
-        geom=WKTElement(
-            (
-                "POLYGON(("
-                "0 0,"
-                "1 0,"
-                "1 1,"
-                "0 1,"
-                "0 0"
-                "))"
+        existing = FirePerimeter(
+            source=source_name,
+            event_id="OLD_FIRE",
+            name="Exisintg Fire",
+            year=2019,
+            area_ha=5.0,
+            geom=WKTElement(
+                (
+                    "POLYGON(("
+                    "0 0,"
+                    "1 0,"
+                    "1 1,"
+                    "0 1,"
+                    "0 0"
+                    "))"
+                ),
+                srid=4326,
             ),
-            srid=4326,
-        ),
-    )
-
-    db.add(existing)
-    db.commit()
-
-    frame = make_clean_frame(
-        source=source_name,
-    )
-
-    def fail_merge(db):
-        raise RuntimeError(
-            "simulated merge failure"
-        )
-    monkeypatch.setattr(
-        copy_loader,
-        "merge_staging",
-        fail_merge,
-    )
-    with pytest.raises(
-        RuntimeError,
-        match="simulated merge failure",
-    ):
-        copy_loader.load_with_copy(
-            db=db,
-            frame=frame,
-            replace_source=True,
         )
 
-    persisted_rows = (
-        db.query(FirePerimeter)
-        .filter(
-            FirePerimeter.source
-            == source_name
-        )
-        .all()
-    )
+        db.add(existing)
+        db.commit()
 
-    assert len(persisted_rows) == 1
-    assert (
-        persisted_rows[0].event_id
-        == "OLD_FIRE"
-    )
-    assert (
-        persisted_rows[0].name
-        == "Existing Fire"
-    )
+        frame = make_clean_frame(
+            source=source_name,
+        )
+
+        def fail_merge(db):
+            raise RuntimeError(
+                "simulated merge failure"
+            )
+        monkeypatch.setattr(
+            copy_loader,
+            "merge_staging",
+            fail_merge,
+        )
+        with pytest.raises(
+            RuntimeError,
+            match="simulated merge failure",
+        ):
+            copy_loader.load_with_copy(
+                db=db,
+                frame=frame,
+                replace_source=True,
+            )
+
+        persisted_rows = (
+            db.query(FirePerimeter)
+            .filter(
+                FirePerimeter.source
+                == source_name
+            )
+            .all()
+        )
+
+        assert len(persisted_rows) == 1
+        assert (
+            persisted_rows[0].event_id
+            == "OLD_FIRE"
+        )
+        assert (
+            persisted_rows[0].name
+            == "Existing Fire"
+        )
 
     finally:
         clear_source(

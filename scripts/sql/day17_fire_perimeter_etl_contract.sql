@@ -21,7 +21,7 @@ BEGIN
         SELECT 1
         FROM pg_constraint
         WHERE conname = 
-            'uq_fire_perimeter_source_event_id'
+            'uq_fire_perimeters_source_event_id'
             AND conrelid = 
                 'fire_perimeters'::regclass
     ) THEN
@@ -35,7 +35,7 @@ $$;
 
 DO $$
 BEGIN
-    IF NOT EXIST (
+    IF NOT EXISTS (
         SELECT 1
         FROM pg_constraint
         WHERE conname = 
